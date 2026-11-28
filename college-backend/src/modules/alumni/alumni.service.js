@@ -102,7 +102,7 @@ export async function updateMyProfile(userId, body = {}) {
   return p;
 }
 
-function toCard(r) {
+export function toCard(r) {
   const visible = r.FieldVisibility ?? {};
   const card = { alumniProfileId: r.AlumniProfileId, name: r.FullName, programme: r.ProgrammeName,
                  graduationYear: r.GraduationYear, openToMentoring: r.MentorshipOptIn };

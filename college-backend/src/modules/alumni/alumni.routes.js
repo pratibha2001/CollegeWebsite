@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middleware/auth.js';
 import { getMyProfile, activateProfile,updateMyProfile,searchDirectory } from './alumni.service.js';
+import { listMentors, requestMentorship, listMyMentorship, actOnMentorship } from './mentorship.service.js';
 
 const router = Router();
 
@@ -24,6 +25,20 @@ router.get('/directory', authenticate, requirePermission('ALUMNI_SELF'), async (
     const { q, programmeId, graduationYear, page } = req.query;
     res.json(await searchDirectory({ q, programmeId, graduationYear, page }));
   } catch (e) { next(e); }
+});
+
+
+router.get('/mentors', authenticate, requirePermission('MENTORSHIP_REQUEST'), async (req, res, next) => {
+  try { res.json(await listMentors()); } catch (e) { next(e); }
+});
+router.post('/mentorship/requests', authenticate, requirePermission('MENTORSHIP_REQUEST'), async (req, res, next) => {
+  try { res.status(201).json(await requestMentorship(req.user.id, req.body ?? {})); } catch (e) { next(e); }
+});
+router.get('/mentorship/requests', authenticate, async (req, res, next) => {
+  try { res.json(await listMyMentorship(req.user.id, req.query.as)); } catch (e) { next(e); }
+});
+router.post('/mentorship/requests/:id/:action', authenticate, async (req, res, next) => {
+  try { res.json(await actOnMentorship(req.user.id, Number(req.params.id), req.params.action)); } catch (e) { next(e); }
 });
 
 export default router;
