@@ -3,6 +3,7 @@ import { authenticate, requirePermission } from '../../middleware/auth.js';
 import { getMyProfile, activateProfile,updateMyProfile,searchDirectory } from './alumni.service.js';
 import { listMentors, requestMentorship, listMyMentorship, actOnMentorship } from './mentorship.service.js';
 import { postJob, listOpenJobs, listMyJobs, moderationQueue, moderateJob } from './jobs.service.js';
+import { createEvent, listUpcoming, registerForEvent, myRegistrations, cancelRegistration } from './event.service.js';
 
 
 
@@ -61,6 +62,23 @@ router.post('/staff/jobs/:id/:decision', authenticate, requirePermission('JOB_MO
   try {
     res.json(await moderateJob({ staffUserId: req.user.id, jobId: Number(req.params.id), decision: req.params.decision }));
   } catch (e) { next(e); }
+});
+
+
+router.post('/staff/events', authenticate, requirePermission('EVENT_MANAGE'), async (req, res, next) => {
+  try { res.status(201).json(await createEvent(req.user.id, req.body ?? {})); } catch (e) { next(e); }
+});
+router.get('/events', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
+  try { res.json(await listUpcoming()); } catch (e) { next(e); }
+});
+router.get('/events/registrations/mine', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
+  try { res.json(await myRegistrations(req.user.id)); } catch (e) { next(e); }
+});
+router.post('/events/:id/register', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
+  try { res.status(201).json(await registerForEvent(req.user.id, Number(req.params.id), req.body ?? {})); } catch (e) { next(e); }
+});
+router.post('/events/registrations/:id/cancel', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
+  try { res.json(await cancelRegistration(req.user.id, Number(req.params.id))); } catch (e) { next(e); }
 });
 
 export default router;
