@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middleware/auth.js';
 import { getMyProfile, activateProfile,updateMyProfile,searchDirectory } from './alumni.service.js';
 import { listMentors, requestMentorship, listMyMentorship, actOnMentorship } from './mentorship.service.js';
+import { postJob, listOpenJobs, listMyJobs, moderationQueue, moderateJob } from './jobs.service.js';
+
+
 
 const router = Router();
 
@@ -39,6 +42,25 @@ router.get('/mentorship/requests', authenticate, async (req, res, next) => {
 });
 router.post('/mentorship/requests/:id/:action', authenticate, async (req, res, next) => {
   try { res.json(await actOnMentorship(req.user.id, Number(req.params.id), req.params.action)); } catch (e) { next(e); }
+});
+
+
+router.post('/jobs', authenticate, requirePermission('JOB_POST'), async (req, res, next) => {
+  try { res.status(201).json(await postJob(req.user.id, req.body ?? {})); } catch (e) { next(e); }
+});
+router.get('/jobs', authenticate, requirePermission('JOB_VIEW'), async (req, res, next) => {
+  try { res.json(await listOpenJobs({ q: req.query.q, employmentType: req.query.employmentType })); } catch (e) { next(e); }
+});
+router.get('/jobs/mine', authenticate, requirePermission('JOB_POST'), async (req, res, next) => {
+  try { res.json(await listMyJobs(req.user.id)); } catch (e) { next(e); }
+});
+router.get('/staff/jobs', authenticate, requirePermission('JOB_MODERATE'), async (req, res, next) => {
+  try { res.json(await moderationQueue()); } catch (e) { next(e); }
+});
+router.post('/staff/jobs/:id/:decision', authenticate, requirePermission('JOB_MODERATE'), async (req, res, next) => {
+  try {
+    res.json(await moderateJob({ staffUserId: req.user.id, jobId: Number(req.params.id), decision: req.params.decision }));
+  } catch (e) { next(e); }
 });
 
 export default router;
