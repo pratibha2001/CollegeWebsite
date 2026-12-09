@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import pool from '../../config/db.js';
 import { authenticate, requirePermission } from '../../middleware/auth.js';
-import { createApplicationFeeOrder, handleWebhook, getSemesterFeeStatus, createSemesterFeeOrder } from './payment.service.js';
+import { createApplicationFeeOrder, handleWebhook, getSemesterFeeStatus, createSemesterFeeOrder, createEventFeeOrder } from './payment.service.js';
 import { sign } from './fake.gateway.js';
 
 const router = Router();
@@ -72,6 +72,14 @@ router.post('/semester-fee', authenticate, async (req, res, next) => {
     const semesterId = Number(req.body?.semesterId);
     if (!Number.isInteger(semesterId)) return res.status(400).json({ error: 'semesterId is required' });
     res.status(201).json(await createSemesterFeeOrder({ userId: req.user.id, semesterId }));
+  } catch (e) { next(e); }
+});
+
+router.post('/event-fee', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
+  try {
+    const registrationId = Number(req.body?.registrationId);
+    if (!Number.isInteger(registrationId)) return res.status(400).json({ error: 'registrationId is required' });
+    res.status(201).json(await createEventFeeOrder({ userId: req.user.id, registrationId }));
   } catch (e) { next(e); }
 });
 

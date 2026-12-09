@@ -3,8 +3,7 @@ import { authenticate, requirePermission } from '../../middleware/auth.js';
 import { getMyProfile, activateProfile,updateMyProfile,searchDirectory } from './alumni.service.js';
 import { listMentors, requestMentorship, listMyMentorship, actOnMentorship } from './mentorship.service.js';
 import { postJob, listOpenJobs, listMyJobs, moderationQueue, moderateJob } from './jobs.service.js';
-import { createEvent, listUpcoming, registerForEvent, myRegistrations, cancelRegistration } from './event.service.js';
-
+import { createEvent, listUpcoming, registerForEvent, myRegistrations, cancelRegistration, checkIn } from './event.service.js';
 
 
 const router = Router();
@@ -79,6 +78,10 @@ router.post('/events/:id/register', authenticate, requirePermission('EVENT_REGIS
 });
 router.post('/events/registrations/:id/cancel', authenticate, requirePermission('EVENT_REGISTER'), async (req, res, next) => {
   try { res.json(await cancelRegistration(req.user.id, Number(req.params.id))); } catch (e) { next(e); }
+});
+
+router.post('/staff/events/:id/check-in', authenticate, requirePermission('EVENT_MANAGE'), async (req, res, next) => {
+  try { res.json(await checkIn(Number(req.params.id), req.body?.ticketCode)); } catch (e) { next(e); }
 });
 
 export default router;

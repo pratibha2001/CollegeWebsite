@@ -3,6 +3,7 @@ import pool from '../../config/db.js';
 import { getApplicationFee, markApplicationFeePaid } from '../admission/application.service.js';
 import { PROVIDER, createProviderOrder, verifySignature } from './fake.gateway.js';
 import { getSemesterFee } from '../student/fee.service.js';
+import { getEventFee, confirmEventPayment } from '../alumni/event.service.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -100,6 +101,10 @@ export async function handleWebhook({ rawBody, signature, event }) {
           [order.PaymentOrderId]
         );
         if (order.Purpose === 'ApplicationFee') await markApplicationFeePaid(client, order.ReferenceId);
+                if (order.Purpose === 'EventFee') {
+          const held = await confirmEventPayment(client, order.ReferenceId, order.PaymentOrderId);
+          if (!held) error = 'Registration no longer held, refund needed';
+        }
       }
     }
 
@@ -156,6 +161,37 @@ export async function createSemesterFeeOrder({ userId, semesterId }) {
        values ($1, $2, 'TuitionFee', 'Semester', $3, $4, $5, $6, $1, now() + interval '30 minutes', 'Pending')
        returning "OrderNo", "ProviderOrderId", "AmountPaise", "ExpiresAt"`,
       [orderNo, userId, semesterId, fee.totalPaise, PROVIDER, providerOrderId]);
+    await client.query('commit');
+    return toOrder(order);
+  } catch (e) {
+    await client.query('rollback'); throw e;
+  } finally { client.release(); }
+}
+
+export async function createEventFeeOrder({ userId, registrationId }) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query(`select 1 from "Common"."Users" where "UserId" = $1 for update`, [userId]);
+    const fee = await getEventFee(client, { userId, registrationId });
+
+    const { rows: [open] } = await client.query(
+      `select "OrderNo", "ProviderOrderId", "AmountPaise", "ExpiresAt" from "Payments"."PaymentOrders"
+        where "PayerUserId" = $1 and "Purpose" = 'EventFee' and "ReferenceId" = $2
+          and "Status" in ('Created', 'Pending') and "ExpiresAt" > now()
+        order by "CreatedAt" desc limit 1`, [userId, registrationId]);
+    if (open) { await client.query('commit'); return toOrder(open); }
+
+    const orderNo = 'ORD' + Date.now() + crypto.randomInt(100, 1000);
+    const { providerOrderId } = createProviderOrder();
+    // the order expires when the seat hold does, so nobody can pay for a seat that's gone
+    const { rows: [order] } = await client.query(
+      `insert into "Payments"."PaymentOrders"
+         ("OrderNo","PayerUserId","Purpose","ReferenceType","ReferenceId","AmountPaise",
+          "Provider","ProviderOrderId","IdempotencyKey","ExpiresAt","Status")
+       values ($1, $2, 'EventFee', 'EventRegistration', $3, $4, $5, $6, $1, $7, 'Pending')
+       returning "OrderNo", "ProviderOrderId", "AmountPaise", "ExpiresAt"`,
+      [orderNo, userId, registrationId, fee.feePaise, PROVIDER, providerOrderId, fee.holdExpiresAt]);
     await client.query('commit');
     return toOrder(order);
   } catch (e) {
