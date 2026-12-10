@@ -1,11 +1,14 @@
 import pool from '../config/db.js';
 import { handleApplicationAccepted } from '../modules/student/student.events.js';
 import { handleStudentGraduated } from '../modules/alumni/alumni.events.js';
+import { notifyOn } from '../modules/common/notification.events.js';
 
+// run several handlers for one event, one after another, in the same transaction
+const all = (...fns) => async (...args) => { for (const fn of fns) await fn(...args); };
 
 const handlers = {
-  ApplicationAccepted: handleApplicationAccepted,
-  StudentGraduated: handleStudentGraduated,
+  ApplicationAccepted: all(handleApplicationAccepted, notifyOn('ApplicationAccepted')),
+  StudentGraduated: all(handleStudentGraduated, notifyOn('StudentGraduated')),
 };
 
 async function processOne() {
@@ -56,3 +59,4 @@ export function startOutboxWorker(intervalMs = 5000) {
     }
   }, intervalMs);
 }
+
