@@ -4,6 +4,7 @@ import { getApplicationFee, markApplicationFeePaid } from '../admission/applicat
 import { PROVIDER, createProviderOrder, verifySignature } from './fake.gateway.js';
 import { getSemesterFee } from '../student/fee.service.js';
 import { getEventFee, confirmEventPayment } from '../alumni/event.service.js';
+import { getCampaignForDonation, recordDonation } from '../alumni/donation.service.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -75,7 +76,7 @@ export async function handleWebhook({ rawBody, signature, event }) {
     } else {
       const p = event.data ?? {};
       const found = await client.query(
-        `select "PaymentOrderId", "Status", "AmountPaise", "Purpose", "ReferenceId"
+                `select "PaymentOrderId", "Status", "AmountPaise", "Purpose", "ReferenceId", "PayerUserId", "Notes"
          from "Payments"."PaymentOrders" where "Provider" = $1 and "ProviderOrderId" = $2
          for update`,
         [PROVIDER, p.providerOrderId]
@@ -104,6 +105,12 @@ export async function handleWebhook({ rawBody, signature, event }) {
                 if (order.Purpose === 'EventFee') {
           const held = await confirmEventPayment(client, order.ReferenceId, order.PaymentOrderId);
           if (!held) error = 'Registration no longer held, refund needed';
+        }
+                if (order.Purpose === 'Donation') {
+          await recordDonation(client, {
+            paymentOrderId: order.PaymentOrderId, campaignId: order.ReferenceId,
+            donorUserId: order.PayerUserId, amountPaise: Number(order.AmountPaise), notes: order.Notes,
+          });
         }
       }
     }
@@ -197,4 +204,24 @@ export async function createEventFeeOrder({ userId, registrationId }) {
   } catch (e) {
     await client.query('rollback'); throw e;
   } finally { client.release(); }
+}
+
+export async function createDonationOrder({ userId, campaignId, amountRupees, isAnonymous, message }) {
+  if (!Number.isInteger(amountRupees) || amountRupees < 100 || amountRupees > 1000000)
+    throw httpError(400, 'amountRupees must be a whole number from 100 to 1000000');
+  if (message !== undefined && (typeof message !== 'string' || message.length > 500))
+    throw httpError(400, 'message can be at most 500 characters');
+  await getCampaignForDonation(pool, campaignId);
+
+  const orderNo = 'ORD' + Date.now() + crypto.randomInt(100, 1000);
+  const { providerOrderId } = createProviderOrder();
+  const { rows: [order] } = await pool.query(
+    `insert into "Payments"."PaymentOrders"
+       ("OrderNo","PayerUserId","Purpose","ReferenceType","ReferenceId","AmountPaise",
+        "Provider","ProviderOrderId","IdempotencyKey","ExpiresAt","Status","Notes")
+     values ($1, $2, 'Donation', 'Donation', $3, $4, $5, $6, $1, now() + interval '30 minutes', 'Pending', $7)
+     returning "OrderNo", "ProviderOrderId", "AmountPaise", "ExpiresAt"`,
+    [orderNo, userId, campaignId, amountRupees * 100, PROVIDER, providerOrderId,
+     { isAnonymous: isAnonymous === true, message: message?.trim() || null }]);
+  return toOrder(order);
 }

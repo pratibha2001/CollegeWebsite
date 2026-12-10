@@ -4,6 +4,7 @@ import { getMyProfile, activateProfile,updateMyProfile,searchDirectory } from '.
 import { listMentors, requestMentorship, listMyMentorship, actOnMentorship } from './mentorship.service.js';
 import { postJob, listOpenJobs, listMyJobs, moderationQueue, moderateJob } from './jobs.service.js';
 import { createEvent, listUpcoming, registerForEvent, myRegistrations, cancelRegistration, checkIn } from './event.service.js';
+import { createCampaign, listCampaigns, donorWall, myDonations } from './donation.service.js';
 
 
 const router = Router();
@@ -82,6 +83,20 @@ router.post('/events/registrations/:id/cancel', authenticate, requirePermission(
 
 router.post('/staff/events/:id/check-in', authenticate, requirePermission('EVENT_MANAGE'), async (req, res, next) => {
   try { res.json(await checkIn(Number(req.params.id), req.body?.ticketCode)); } catch (e) { next(e); }
+});
+
+
+router.post('/staff/campaigns', authenticate, requirePermission('CAMPAIGN_MANAGE'), async (req, res, next) => {
+  try { res.status(201).json(await createCampaign(req.body ?? {})); } catch (e) { next(e); }
+});
+router.get('/campaigns', authenticate, requirePermission('DONATE'), async (req, res, next) => {
+  try { res.json(await listCampaigns()); } catch (e) { next(e); }
+});
+router.get('/campaigns/:id/donors', authenticate, requirePermission('DONATE'), async (req, res, next) => {
+  try { res.json(await donorWall(Number(req.params.id))); } catch (e) { next(e); }
+});
+router.get('/donations/mine', authenticate, requirePermission('DONATE'), async (req, res, next) => {
+  try { res.json(await myDonations(req.user.id)); } catch (e) { next(e); }
 });
 
 export default router;

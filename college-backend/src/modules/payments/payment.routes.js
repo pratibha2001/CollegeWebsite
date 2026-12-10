@@ -2,8 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import pool from '../../config/db.js';
 import { authenticate, requirePermission } from '../../middleware/auth.js';
-import { createApplicationFeeOrder, handleWebhook, getSemesterFeeStatus, createSemesterFeeOrder, createEventFeeOrder } from './payment.service.js';
-import { sign } from './fake.gateway.js';
+import { createApplicationFeeOrder, handleWebhook, getSemesterFeeStatus, createSemesterFeeOrder, createEventFeeOrder, createDonationOrder } from './payment.service.js';import { sign } from './fake.gateway.js';
 
 const router = Router();
 
@@ -80,6 +79,14 @@ router.post('/event-fee', authenticate, requirePermission('EVENT_REGISTER'), asy
     const registrationId = Number(req.body?.registrationId);
     if (!Number.isInteger(registrationId)) return res.status(400).json({ error: 'registrationId is required' });
     res.status(201).json(await createEventFeeOrder({ userId: req.user.id, registrationId }));
+  } catch (e) { next(e); }
+});
+
+router.post('/donation', authenticate, requirePermission('DONATE'), async (req, res, next) => {
+  try {
+    const { campaignId, amountRupees, isAnonymous, message } = req.body ?? {};
+    if (!Number.isInteger(campaignId)) return res.status(400).json({ error: 'campaignId is required' });
+    res.status(201).json(await createDonationOrder({ userId: req.user.id, campaignId, amountRupees, isAnonymous, message }));
   } catch (e) { next(e); }
 });
 
