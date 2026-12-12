@@ -1,18 +1,24 @@
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
+import { requestContext } from '../shared/context.js';
 
 export function authenticate(req, res, next) {
   const [scheme, token] = (req.headers.authorization || '').split(' ');
   if (scheme !== 'Bearer' || !token) {
     return res.status(401).json({ error: 'Login required' });
   }
+  let payload;
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = { id: Number(payload.sub), roles: payload.roles };
-    next();
+    payload = jwt.verify(token, process.env.JWT_SECRET);
   } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  req.user = { id: Number(payload.sub), roles: payload.roles };
+
+  const store = requestContext.getStore();
+  if (store) store.actorUserId = req.user.id;
+
+  next();
 }
 
 export const requirePermission = (code) => async (req, res, next) => {

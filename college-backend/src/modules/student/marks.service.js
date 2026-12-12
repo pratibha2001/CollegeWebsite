@@ -2,6 +2,7 @@ import pool from '../../config/db.js';
 import { httpError } from '../../shared/errors.js';
 import { assertTeaches } from './attendance.service.js';
 import { getStudent } from './course.service.js';
+import { audit } from '../common/audit.service.js';
 
 const TYPES = ['Quiz', 'Assignment', 'MidTerm', 'Lab', 'Project', 'EndTerm'];
 
@@ -81,7 +82,15 @@ export async function enterMarks({ facultyUserId, assessmentId, entries, reason 
         `insert into "Student"."ResultEntries"
            ("AssessmentId","StudentId","Marks","IsAbsent","VersionNo","ChangeReason","EnteredBy")
          values ($1, $2, $3, $4, $5, $6, $7)`,
-        [assessmentId, e.studentId, marks, absent, cur ? cur.VersionNo + 1 : 1, cur ? reason : null, facultyUserId]);
+               [assessmentId, e.studentId, marks, absent, cur ? cur.VersionNo + 1 : 1, cur ? reason : null, facultyUserId]);
+
+      if (cur) {
+        await audit(client, {
+          action: 'MarksChanged', entityType: 'ResultEntry', entityId: `${assessmentId}:${e.studentId}`,
+          summary: reason, diff: { marks: [cur.IsAbsent ? 'Absent' : Number(cur.Marks), absent ? 'Absent' : marks] },
+        });
+      }
+
       saved++;
     }
 

@@ -1,6 +1,7 @@
 import pool from '../../config/db.js';
 import { httpError } from '../../shared/errors.js';
 import { getStudent } from './course.service.js';
+import { audit } from '../common/audit.service.js';
 
 const GRADES = [[90, 'O', 10], [80, 'A+', 9], [70, 'A', 8], [60, 'B+', 7], [50, 'B', 6], [40, 'C', 5], [0, 'F', 0]];
 export const toGrade = (pct) => GRADES.find(([min]) => pct >= min);
@@ -105,6 +106,12 @@ export async function publishGradeSheets({ semesterId, reason }) {
     await client.query(
       `update "Student"."GradeSheets" set "Status" = 'Published', "PublishedAt" = now(), "ChangeReason" = $2
         where "SemesterId" = $1 and "Status" = 'Draft'`, [semesterId, prev.length ? reason.trim() : null]);
+
+    await audit(client, {
+      action: 'GradeSheetsPublished', entityType: 'Semester', entityId: semesterId,
+      summary: prev.length ? `Republished: ${reason.trim()}` : null,
+      diff: { published: drafts.length, superseded: prev.length },
+    });
 
     await client.query('commit');
     return { published: drafts.length, superseded: prev.length };

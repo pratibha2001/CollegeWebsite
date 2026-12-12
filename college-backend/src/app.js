@@ -5,11 +5,14 @@ import admissionRoutes from './modules/admission/admission.routes.js';
 import paymentRoutes from './modules/payments/payment.routes.js';
 import studentRoutes from './modules/student/student.routes.js';
 import alumniRoutes from './modules/alumni/alumni.routes.js';
-
+import { requestIdMiddleware } from './shared/context.js';
+import auditRoutes from './modules/common/audit.routes.js';
 
 const app = express();
 // app.use(express.json());
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
+
+app.use(requestIdMiddleware);
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 
@@ -30,5 +33,7 @@ app.use((err, req, res, next) => {
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Server error' });
 });
+
+app.use('/api/audit', auditRoutes);
 
 export default app;

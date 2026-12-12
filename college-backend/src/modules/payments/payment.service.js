@@ -5,6 +5,7 @@ import { PROVIDER, createProviderOrder, verifySignature } from './fake.gateway.j
 import { getSemesterFee } from '../student/fee.service.js';
 import { getEventFee, confirmEventPayment } from '../alumni/event.service.js';
 import { getCampaignForDonation, recordDonation } from '../alumni/donation.service.js';
+import { audit } from '../common/audit.service.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -76,7 +77,7 @@ export async function handleWebhook({ rawBody, signature, event }) {
     } else {
       const p = event.data ?? {};
       const found = await client.query(
-                `select "PaymentOrderId", "Status", "AmountPaise", "Purpose", "ReferenceId", "PayerUserId", "Notes"
+        `select "PaymentOrderId", "Status", "AmountPaise", "Purpose", "ReferenceId", "PayerUserId", "Notes"
          from "Payments"."PaymentOrders" where "Provider" = $1 and "ProviderOrderId" = $2
          for update`,
         [PROVIDER, p.providerOrderId]
@@ -101,12 +102,16 @@ export async function handleWebhook({ rawBody, signature, event }) {
            where "PaymentOrderId" = $1`,
           [order.PaymentOrderId]
         );
+        await audit(client, {
+          action: 'PaymentCaptured', entityType: 'PaymentOrder', entityId: order.PaymentOrderId,
+          actorType: 'ApiClient', diff: { purpose: order.Purpose, amountPaise: Number(order.AmountPaise) },
+        });
         if (order.Purpose === 'ApplicationFee') await markApplicationFeePaid(client, order.ReferenceId);
-                if (order.Purpose === 'EventFee') {
+        if (order.Purpose === 'EventFee') {
           const held = await confirmEventPayment(client, order.ReferenceId, order.PaymentOrderId);
           if (!held) error = 'Registration no longer held, refund needed';
         }
-                if (order.Purpose === 'Donation') {
+        if (order.Purpose === 'Donation') {
           await recordDonation(client, {
             paymentOrderId: order.PaymentOrderId, campaignId: order.ReferenceId,
             donorUserId: order.PayerUserId, amountPaise: Number(order.AmountPaise), notes: order.Notes,
@@ -225,3 +230,4 @@ export async function createDonationOrder({ userId, campaignId, amountRupees, is
      { isAnonymous: isAnonymous === true, message: message?.trim() || null }]);
   return toOrder(order);
 }
+

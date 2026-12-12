@@ -1,5 +1,6 @@
 import pool from '../../config/db.js';
 import { httpError } from '../../shared/errors.js';
+import { audit } from '../common/audit.service.js';
 
 const TYPES = ['FullTime', 'Internship', 'Contract', 'PartTime'];
 const MAX_PENDING = 5;
@@ -104,6 +105,7 @@ export async function moderateJob({ staffUserId, jobId, decision }) {
     const { rows: [r] } = await client.query(
       `update "Alumni"."JobPostings" set "Status" = $2, "ApprovedBy" = $3
         where "JobPostingId" = $1 returning "JobPostingId", "Status"`, [jobId, to, staffUserId]);
+    await audit(client, { action: `Job${to}`, entityType: 'JobPosting', entityId: jobId });
     await client.query('commit');
     return r;
   } catch (e) {
