@@ -278,5 +278,15 @@ router.post('/applications/:id/offer-response', authenticate, requirePermission(
   }
 });
 
+router.post('/applications/:id/resubmit', authenticate, requirePermission('APPLICATION_CREATE_OWN'), async (req, res, next) => {
+  try {
+    const applicationId = Number(req.params.id);
+    if (!Number.isInteger(applicationId)) return res.status(400).json({ error: 'Invalid application id' });
+    res.json(await resubmitDocuments({ userId: req.user.id, applicationId }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
 

@@ -379,3 +379,47 @@ export async function respondToOffer({ userId, applicationId, accept }) {
     client.release();
   }
 }
+
+export async function resubmitDocuments({ userId, applicationId }) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const { rows: [app] } = await client.query(
+      `select "Status" from "Admission"."Applications"
+       where "ApplicationId" = $1 and "ApplicantUserId" = $2 for update`,
+      [applicationId, userId]
+    );
+    if (!app) throw httpError(404, 'Application not found');
+    if (app.Status !== 'DocumentsPending') throw httpError(409, 'Nothing to resubmit');
+
+    const { rows: left } = await client.query(
+      `select t."TypeCode", d."RejectionReason"
+       from "Admission"."Documents" d join "Admission"."DocumentTypes" t using ("DocumentTypeId")
+       where d."ApplicationId" = $1 and d."DeletedAt" is null and d."VerificationStatus" = 'Rejected'`,
+      [applicationId]
+    );
+    if (left.length) {
+      throw httpError(409, 'Re-upload first: ' + left.map(r => `${r.TypeCode} (${r.RejectionReason})`).join(', '));
+    }
+
+    await client.query(
+      `update "Admission"."Applications"
+       set "Status" = 'UnderReview', "UpdatedAt" = now(), "RowVersion" = "RowVersion" + 1
+       where "ApplicationId" = $1`,
+      [applicationId]
+    );
+    await client.query(
+      `insert into "Admission"."ApplicationStatusHistory"
+         ("ApplicationId", "FromStatus", "ToStatus", "Reason", "ActorUserId", "ActorType")
+       values ($1, 'DocumentsPending', 'UnderReview', 'Documents re-uploaded', $2, 'Applicant')`,
+      [applicationId, userId]
+    );
+    await client.query('commit');
+    return { applicationId, status: 'UnderReview' };
+  } catch (err) {
+    await client.query('rollback');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
