@@ -7,7 +7,7 @@ import { createAssessment, enterMarks, publishAssessment, myResults } from './ma
 import { generateGradeSheets, publishGradeSheets, myGradeSheets } from './gradesheet.service.js';
 import { createRequest, listMyRequests, cancelRequest, listQueue as srQueue, actOnRequest } from './servicerequest.service.js';
 import { clearArea, issueDegree, verifyDegree, myClearance } from './graduation.service.js';
-
+import { addSlot, deleteSlot, myTimetable, facultyTimetable } from './timetable.service.js';
 
 const router = Router();
 
@@ -147,6 +147,35 @@ router.post('/staff/graduation/:studentId/issue-degree', authenticate, requirePe
 // no login on purpose
 router.get('/verify-degree/:code', async (req, res, next) => {
   try { res.json(await verifyDegree(req.params.code)); } catch (e) { next(e); }
+});
+
+router.post('/staff/timetable', authenticate, requirePermission('TIMETABLE_MANAGE'), async (req, res, next) => {
+  try {
+    const semesterCourseId = Number(req.body?.semesterCourseId);
+    if (!Number.isInteger(semesterCourseId)) return res.status(400).json({ error: 'semesterCourseId is required' });
+    const { weekday, startTime, endTime, room } = req.body;
+    res.status(201).json(await addSlot({ semesterCourseId, weekday, startTime, endTime, room }));
+  } catch (err) { next(err); }
+});
+
+router.delete('/staff/timetable/:slotId', authenticate, requirePermission('TIMETABLE_MANAGE'), async (req, res, next) => {
+  try {
+    const slotId = Number(req.params.slotId);
+    if (!Number.isInteger(slotId)) return res.status(400).json({ error: 'Invalid slot id' });
+    res.json(await deleteSlot(slotId));
+  } catch (err) { next(err); }
+});
+
+const semesterParam = (q) => (q.semesterId ? Number(q.semesterId) : null);
+
+router.get('/timetable', authenticate, async (req, res, next) => {
+  try { res.json(await myTimetable({ userId: req.user.id, semesterId: semesterParam(req.query) })); }
+  catch (err) { next(err); }
+});
+
+router.get('/faculty/timetable', authenticate, async (req, res, next) => {
+  try { res.json(await facultyTimetable({ userId: req.user.id, semesterId: semesterParam(req.query) })); }
+  catch (err) { next(err); }
 });
 
 export default router;
