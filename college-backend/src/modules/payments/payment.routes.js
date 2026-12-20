@@ -3,6 +3,7 @@ import { Router } from 'express';
 import pool from '../../config/db.js';
 import { authenticate, requirePermission } from '../../middleware/auth.js';
 import { createApplicationFeeOrder, handleWebhook, getSemesterFeeStatus, createSemesterFeeOrder, createEventFeeOrder, createDonationOrder } from './payment.service.js';import { sign } from './fake.gateway.js';
+import { requestRefund, decideRefund, listRefunds } from './refund.service.js';
 
 const router = Router();
 
@@ -88,6 +89,26 @@ router.post('/donation', authenticate, requirePermission('DONATE'), async (req, 
     if (!Number.isInteger(campaignId)) return res.status(400).json({ error: 'campaignId is required' });
     res.status(201).json(await createDonationOrder({ userId: req.user.id, campaignId, amountRupees, isAnonymous, message }));
   } catch (e) { next(e); }
+});
+
+router.post('/refunds', authenticate, requirePermission('REFUND_REQUEST'), async (req, res, next) => {
+  try {
+    const { orderNo, amountRupees, reasonCode, note } = req.body ?? {};
+    if (!orderNo) return res.status(400).json({ error: 'orderNo is required' });
+    res.status(201).json(await requestRefund({ staffUserId: req.user.id, orderNo, amountRupees, reasonCode, note }));
+  } catch (err) { next(err); }
+});
+
+router.get('/refunds', authenticate, requirePermission('REFUND_APPROVE'), async (req, res, next) => {
+  try { res.json(await listRefunds({ status: req.query.status })); } catch (err) { next(err); }
+});
+
+router.post('/refunds/:id/:decision', authenticate, requirePermission('REFUND_APPROVE'), async (req, res, next) => {
+  try {
+    const refundId = Number(req.params.id);
+    if (!Number.isInteger(refundId)) return res.status(400).json({ error: 'Invalid refund id' });
+    res.json(await decideRefund({ staffUserId: req.user.id, refundId, decision: req.params.decision }));
+  } catch (err) { next(err); }
 });
 
 export default router;
