@@ -16,6 +16,9 @@ export function parsePersonal(body) {
     errors.push('dateOfBirth must be a past date written as YYYY-MM-DD');
   }
 
+  const fullName = text(body.fullName, 150);
+  if (!fullName) errors.push('fullName is required');
+
   const guardianName = text(body.guardianName, 150);
   if (!guardianName) errors.push('guardianName is required');
 

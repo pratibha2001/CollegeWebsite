@@ -134,7 +134,13 @@ export async function savePersonal({ userId, applicationId, data }) {
       [applicationId]
     );
 
+          await client.query(
+      `update "Common"."Users" set "FullName" = $1, "UpdatedAt" = now() where "UserId" = $2`,
+      [value.fullName, userId]
+    );
+
     await client.query('commit');
+    
     return { saved: true, isMinor: minor.rows[0].isMinor };
   } catch (err) {
     await client.query('rollback');
@@ -143,6 +149,7 @@ export async function savePersonal({ userId, applicationId, data }) {
     client.release();
   }
 }
+
 
 export async function saveAcademics({ userId, applicationId, records }) {
   const client = await pool.connect();
